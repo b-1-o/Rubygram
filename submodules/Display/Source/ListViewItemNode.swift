@@ -164,6 +164,10 @@ open class ListViewItemNode: ASDisplayNode, AccessibilityFocusableNode {
     open var canBeLongTapped: Bool {
         return false
     }
+
+    open var longTapDuration: Double {
+        return 0.3
+    }
     
     open var preventsTouchesToOtherItems: Bool {
         return false
