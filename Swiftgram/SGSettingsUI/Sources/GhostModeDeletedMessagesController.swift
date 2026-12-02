@@ -334,12 +334,14 @@ private enum DeletedEntry: ItemListNodeEntry {
         case .clear:
             return ItemListActionItem(
                 presentationData: presentationData,
-                title: "GhostMode.DeletedMessages.Clear".i18n(lang),
+                title: "\("GhostMode.DeletedMessages.Clear".i18n(lang)) · hold 4.5s",
                 kind: .destructive,
                 alignment: .center,
                 sectionId: self.section,
                 style: .blocks,
-                action: { arguments.clearAll() }
+                action: {},
+                longTapAction: { arguments.clearAll() },
+                longTapDuration: 4.5
             )
         case let .tabHeader(title):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: title, sectionId: self.section)
@@ -360,6 +362,25 @@ private final class DeletedArguments {
         self.openMessage = openMessage
         self.clearAll = clearAll
     }
+}
+
+private func presentGhostModeArchiveClearConfirmation(
+    context: AccountContext,
+    from viewController: UIViewController,
+    title: String,
+    onConfirm: @escaping () -> Void
+) {
+    let strings = context.sharedContext.currentPresentationData.with { $0 }.strings
+    let alert = UIAlertController(
+        title: title,
+        message: "This clears the local archive on this device. This action cannot be undone.",
+        preferredStyle: .alert
+    )
+    alert.addAction(UIAlertAction(title: strings.Common_Cancel, style: .cancel))
+    alert.addAction(UIAlertAction(title: "Delete", style: .destructive, handler: { _ in
+        onConfirm()
+    }))
+    viewController.present(alert, animated: true)
 }
 
 private func buildEntries(
@@ -524,14 +545,13 @@ public func ghostModeDeletedMessagesController(context: AccountContext) -> ViewC
 
     let previewPresenter = GhostModeArchivePreviewPresenter()
     var openMessageImpl: ((GhostModeDeletedMessage) -> Void)?
+    var clearAllImpl: (() -> Void)?
     let arguments = DeletedArguments(
         openChat: { peerId in
             pushImpl?(ghostModeDeletedChatController(context: context, peerId: peerId))
         },
         openMessage: { message in openMessageImpl?(message) },
-        clearAll: {
-            GhostModeDeletedMessagesStorage.shared.clear { reload() }
-        }
+        clearAll: { clearAllImpl?() }
     )
 
     let signal: Signal<(ItemListControllerState, (ItemListNodeState, DeletedArguments)), NoError> = combineLatest(
@@ -578,6 +598,16 @@ public func ghostModeDeletedMessagesController(context: AccountContext) -> ViewC
     }
 
     let controller = ItemListController(context: context, state: signal)
+    clearAllImpl = { [weak controller] in
+        guard let controller else { return }
+        presentGhostModeArchiveClearConfirmation(
+            context: context,
+            from: controller,
+            title: "Clear Ghost Archive?"
+        ) {
+            GhostModeDeletedMessagesStorage.shared.clear { reload() }
+        }
+    }
     openMessageImpl = { [weak controller] message in
         guard let controller else { return }
         previewPresenter.open(message, from: controller)
@@ -660,20 +690,48 @@ public func ghostModeDeletedChatController(context: AccountContext, peerId: Int6
     }
     reload()
 
+    let peerTitlePromise = Promise<String>("Loading…")
+    Task { @MainActor in
+        let peer = await context.engine.data.get(
+            TelegramEngine.EngineData.Item.Peer.Peer(id: PeerId(peerId))
+        ).get()
+
+        let username = peer?.addressName ?? ""
+        let indexedTitle = peer?.indexName.stringRepresentation(lastNameFirst: false)
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let fallbackTitle = peer?.debugDisplayTitle
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+
+        let displayTitle: String
+        if !username.isEmpty {
+            displayTitle = username.hasPrefix("@") ? username : "@\(username)"
+        } else if !indexedTitle.isEmpty {
+            displayTitle = indexedTitle
+        } else if !fallbackTitle.isEmpty {
+            displayTitle = fallbackTitle
+        } else {
+            displayTitle = "Unknown"
+        }
+        peerTitlePromise.set(.single(displayTitle))
+    }
+
     let previewPresenter = GhostModeArchivePreviewPresenter()
     var openMessageImpl: ((GhostModeDeletedMessage) -> Void)?
+    var clearAllImpl: (() -> Void)?
     let arguments = DeletedArguments(
         openChat: { _ in },
         openMessage: { message in openMessageImpl?(message) },
-        clearAll: {
-            GhostModeDeletedMessagesStorage.shared.clear(peerId: peerId) {
-                reload()
-            }
-        }
+        clearAll: { clearAllImpl?() }
     )
 
-    let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, statePromise.get())
-    |> map { presentationData, items -> (ItemListControllerState, (ItemListNodeState, Any)) in
+    let signal = combineLatest(
+        queue: .mainQueue(),
+        context.sharedContext.presentationData,
+        combineLatest(statePromise.get(), peerTitlePromise.get())
+    )
+    |> map { presentationData, state -> (ItemListControllerState, (ItemListNodeState, Any)) in
+        let items = state.0
+        let peerTitle = state.1
         let lang = presentationData.strings.baseLanguageCode
         var entries: [DeletedEntry] = []
         if items.isEmpty {
@@ -684,7 +742,7 @@ public func ghostModeDeletedChatController(context: AccountContext, peerId: Int6
         }
         let controllerState = ItemListControllerState(
             presentationData: ItemListPresentationData(presentationData),
-            title: .text("Chat \(peerId)"),
+            title: .text(peerTitle),
             leftNavigationButton: nil,
             rightNavigationButton: nil,
             backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back),
@@ -701,6 +759,18 @@ public func ghostModeDeletedChatController(context: AccountContext, peerId: Int6
     }
 
     let controller = ItemListController(context: context, state: signal)
+    clearAllImpl = { [weak controller] in
+        guard let controller else { return }
+        presentGhostModeArchiveClearConfirmation(
+            context: context,
+            from: controller,
+            title: "Clear this chat's archive?"
+        ) {
+            GhostModeDeletedMessagesStorage.shared.clear(peerId: peerId) {
+                reload()
+            }
+        }
+    }
     openMessageImpl = { [weak controller] message in
         guard let controller else { return }
         previewPresenter.open(message, from: controller)
