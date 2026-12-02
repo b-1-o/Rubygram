@@ -119,16 +119,29 @@ private func ghostModeCopyResource(
             at: directory,
             withIntermediateDirectories: true
         )
+    } catch {
+        return nil
+    }
 
-        try fileManager.copyItem(
+    // The cached resource is already complete and immutable. A hard link preserves the
+    // file after MediaBox evicts its cache entry without copying the bytes a second time.
+    // Fall back to a regular copy on file systems that do not support hard links.
+    do {
+        try fileManager.linkItem(
             at: URL(fileURLWithPath: sourcePath),
             to: target
         )
-
         return target.path
-
     } catch {
-        return nil
+        do {
+            try fileManager.copyItem(
+                at: URL(fileURLWithPath: sourcePath),
+                to: target
+            )
+            return target.path
+        } catch {
+            return nil
+        }
     }
 }
 

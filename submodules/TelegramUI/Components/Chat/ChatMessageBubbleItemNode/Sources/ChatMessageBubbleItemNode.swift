@@ -5916,10 +5916,25 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     }
     
     private func gestureRecognized(gesture: TapLongTapOrDoubleTapGesture, location: CGPoint, recognizer: TapLongTapOrDoubleTapGestureRecognizer?) -> InternalBubbleTapAction? {
-        // Ghost Mode history entries are local placeholders, not live Telegram messages.
-        // Do not route taps or context-menu gestures into normal message operations.
+        // Ghost Mode entries are local placeholders, not live Telegram messages.
+        // Keep media taps working so the locally archived resource can open in Telegram's viewer,
+        // but never route long-press or other context-menu gestures to the deleted server message.
         if self.item?.content.firstMessageAttributes.isGhostDeleted == true {
-            return .action(InternalBubbleTapAction.Action {})
+            switch gesture {
+            case .tap:
+                let tappedMedia = self.contentNodes.contains(where: { contentNode in
+                    guard contentNode is ChatMessageMediaBubbleContentNode || contentNode is ChatMessageFileBubbleContentNode else {
+                        return false
+                    }
+                    let nodeFrame = contentNode.view.convert(contentNode.bounds, to: self.view)
+                    return nodeFrame.contains(location)
+                })
+                if !tappedMedia {
+                    return .action(InternalBubbleTapAction.Action {})
+                }
+            case .longTap, .doubleTap, .secondaryTap:
+                return .action(InternalBubbleTapAction.Action {})
+            }
         }
 
         var mediaMessage: Message?
