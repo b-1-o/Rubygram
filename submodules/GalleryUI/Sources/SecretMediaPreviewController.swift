@@ -563,6 +563,20 @@ public final class SecretMediaPreviewController: ViewController {
                 }
                 self._ready.set(ready |> map { true })
 
+                // Retry after the gallery has initialized: a resource that was still being
+                // materialized during the early capture may now be complete in MediaBox.
+                // Storage merges this snapshot with the first one, so the archive keeps one entry.
+                if UserDefaults.standard.bool(forKey: "GhostMode.saveExpiringMedia"),
+                   (message.autoclearAttribute != nil || message.autoremoveAttribute != nil),
+                   message.author?.id != self.context.account.peerId {
+                    ghostModeCaptureMessageSnapshot(
+                        message: message,
+                        mediaBox: self.context.account.postbox.mediaBox,
+                        saveText: UserDefaults.standard.bool(forKey: "GhostMode.saveDeletedMessages"),
+                        saveMedia: true
+                    )
+                }
+
                 self.markMessageAsConsumedDisposable.set(self.context.engine.messages.markMessageContentAsConsumedInteractively(messageId: message.id).start())
             } else {
                 var beginTimeAndTimeout: (Double, Double, Bool)?
