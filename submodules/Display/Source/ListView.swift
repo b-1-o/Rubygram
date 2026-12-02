@@ -5012,7 +5012,7 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
                                         }
                                         
                                         if itemNode.canBeLongTapped {
-                                            let timer = Timer(timeInterval: 0.3, target: ListViewTimerProxy {
+                                            let timer = Timer(timeInterval: itemNode.longTapDuration, target: ListViewTimerProxy {
                                                 if let strongSelf = self, strongSelf.highlightedItemIndex == index {
                                                     for itemNode in strongSelf.itemNodes {
                                                         if itemNode.index == index && itemNode.canBeLongTapped {
