@@ -5386,7 +5386,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             summarizeButtonNode.removeFromSupernode()
         }
         
-        if needsShareButton {
+        if needsShareButton && !item.content.firstMessageAttributes.isGhostDeleted {
             if strongSelf.shareButtonNode == nil {
                 let shareButtonNode = ChatMessageShareButton()
                 strongSelf.shareButtonNode = shareButtonNode
@@ -5916,6 +5916,12 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     }
     
     private func gestureRecognized(gesture: TapLongTapOrDoubleTapGesture, location: CGPoint, recognizer: TapLongTapOrDoubleTapGestureRecognizer?) -> InternalBubbleTapAction? {
+        // Ghost Mode history entries are local placeholders, not live Telegram messages.
+        // Do not route taps or context-menu gestures into normal message operations.
+        if self.item?.content.firstMessageAttributes.isGhostDeleted == true {
+            return .action(InternalBubbleTapAction.Action {})
+        }
+
         var mediaMessage: Message?
         var forceOpen = false
         if let item = self.item {
