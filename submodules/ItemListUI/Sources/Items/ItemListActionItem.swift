@@ -27,10 +27,11 @@ public class ItemListActionItem: ListViewItem, ItemListItem {
     let style: ItemListStyle
     public let action: () -> Void
     let longTapAction: (() -> Void)?
+    let longTapDuration: Double
     let clearHighlightAutomatically: Bool
     public let tag: Any?
     
-    public init(presentationData: ItemListPresentationData, systemStyle: ItemListSystemStyle = .legacy, title: String, kind: ItemListActionKind, alignment: ItemListActionAlignment, sectionId: ItemListSectionId, style: ItemListStyle, action: @escaping () -> Void, longTapAction: (() -> Void)? = nil, clearHighlightAutomatically: Bool = true, tag: Any? = nil) {
+    public init(presentationData: ItemListPresentationData, systemStyle: ItemListSystemStyle = .legacy, title: String, kind: ItemListActionKind, alignment: ItemListActionAlignment, sectionId: ItemListSectionId, style: ItemListStyle, action: @escaping () -> Void, longTapAction: (() -> Void)? = nil, clearHighlightAutomatically: Bool = true, tag: Any? = nil, longTapDuration: Double = 0.3) {
         self.presentationData = presentationData
         self.systemStyle = systemStyle
         self.title = title
@@ -40,6 +41,7 @@ public class ItemListActionItem: ListViewItem, ItemListItem {
         self.style = style
         self.action = action
         self.longTapAction = longTapAction
+        self.longTapDuration = max(0.3, longTapDuration)
         self.clearHighlightAutomatically = clearHighlightAutomatically
         self.tag = tag
     }
@@ -361,6 +363,10 @@ public class ItemListActionItemNode: ListViewItemNode, ItemListItemNode {
         self.item?.longTapAction?()
     }
     
+    override public var longTapDuration: Double {
+        return self.item?.longTapDuration ?? 0.3
+    }
+
     override public var canBeLongTapped: Bool {
         return self.item?.longTapAction != nil
     }
